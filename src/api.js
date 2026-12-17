@@ -7,9 +7,11 @@ const logger = require('./utils/logger')
 const db = require('./database')
 const cache = require('./lib/cache')
 const rabbit = require('./lib/rabbit')
+const realtimeMonitor = require('./lib/realtime-monitor')
 const app = require('./app')
 
 const server = app.listen(config.app.port, () => {
+  realtimeMonitor.init(server)
   logger.info(
     `${config.app.name} API (${config.app.env}) listening on port ${config.app.port}`,
   )
@@ -25,7 +27,7 @@ const shutdown = (signal, exitCode = 0) => {
   logger.info(`${signal} diterima, menutup server...`)
 
   server.close(async () => {
-    await Promise.allSettled([db.destroy(), cache.close(), rabbit.close()])
+    await Promise.allSettled([realtimeMonitor.close(), db.destroy(), cache.close(), rabbit.close()])
     logger.info('Server ditutup')
     process.exit(exitCode)
   })

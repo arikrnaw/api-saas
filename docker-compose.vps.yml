@@ -1,0 +1,66 @@
+# Docker Compose untuk VPS yang sudah punya PostgreSQL bersama (vps-postgres) di network infra_net
+# Jalankan di VPS:
+#   docker compose -f docker-compose.vps.yml up -d --build
+#
+# Pastikan di .env VPS:
+#   DB_HOST=vps-postgres
+#   DB_PORT=5432
+#   DB_NAME=saas_core
+#   REDIS_URL=redis://saas-redis:6379
+#   RABBITMQ_URL=amqp://guest:guest@saas-rabbitmq:5672
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: saas-redis
+    networks:
+      - infra_net
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: saas-rabbitmq
+    ports:
+      - "127.0.0.1:15672:15672"
+    networks:
+      - infra_net
+    restart: unless-stopped
+
+  api-saas:
+    build: .
+    container_name: ${API_CONTAINER_NAME:-api-saas}
+    command: npm run start:api
+    env_file:
+      - .env
+    ports:
+      - "${API_HOST_PORT:-9061}:${APP_PORT:-9061}"
+    depends_on:
+      - redis
+      - rabbitmq
+    networks:
+      - infra_net
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:' + (process.env.APP_PORT || 9061) + '/health/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))\""]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+  saas-worker:
+    build: .
+    container_name: ${WORKER_CONTAINER_NAME:-saas-worker}
+    command: npm run start:worker
+    env_file:
+      - .env
+    depends_on:
+      - redis
+      - rabbitmq
+    networks:
+      - infra_net
+    restart: unless-stopped
+
+networks:
+  infra_net:
+    name: ${DOCKER_NETWORK:-infra_net}
+    external: true
