@@ -1,49 +1,46 @@
+# Docker Compose untuk VPS yang sudah punya infra bersama di network infra_net:
+#   vps-postgres, vps-redis, vps-rabbitmq
+#
+# Jalankan di VPS:
+#   docker compose up -d --build
+#
+# Pastikan di .env VPS:
+#   DB_HOST=vps-postgres
+#   DB_PORT=5432
+#   DB_NAME=saas_core
+#   REDIS_URL=redis://vps-redis:6379
+#   RABBITMQ_URL=amqp://<user>:<pass>@vps-rabbitmq:5672
+
 services:
-  postgres:
-    image: postgres:16-alpine
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: saas_core
-    ports:
-      - "5432:5432"
-    volumes:
-      - saas_pg_data:/var/lib/postgresql/data
-
-  redis:
-    image: redis:7-alpine
-    ports:
-      - "6379:6379"
-
-  rabbitmq:
-    image: rabbitmq:3-management-alpine
-    ports:
-      - "5672:5672"
-      - "15672:15672"
-
   api-saas:
     build: .
+    container_name: ${API_CONTAINER_NAME:-api-saas}
     command: npm run start:api
     env_file:
       - .env
     ports:
-      - "9061:9061"
-    depends_on:
-      - postgres
-      - redis
-      - rabbitmq
+      - "${API_HOST_PORT:-9061}:${PORT:-9061}"
+    networks:
+      - infra_net
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:' + (process.env.PORT || process.env.APP_PORT || 9061) + '/health/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))\""]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
 
   saas-worker:
     build: .
+    container_name: ${WORKER_CONTAINER_NAME:-saas-worker}
     command: npm run start:worker
     env_file:
       - .env
-    ports:
-      - "3100:3100"
-    depends_on:
-      - postgres
-      - redis
-      - rabbitmq
+    networks:
+      - infra_net
+    restart: unless-stopped
 
-volumes:
-  saas_pg_data:
+networks:
+  infra_net:
+    name: ${DOCKER_NETWORK:-infra_net}
+    external: true

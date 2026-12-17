@@ -20,7 +20,7 @@ ENV NODE_ENV=production \
     TZ=Asia/Jakarta
 
 # postgresql-client: pg_dump untuk backup deprovision (worker)
-RUN apk add --no-cache tzdata postgresql16-client
+RUN apk add --no-cache tzdata postgresql-client
 
 COPY --from=deps --chown=node:node /app/node_modules ./node_modules
 COPY --chown=node:node package.json ./
