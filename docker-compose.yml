@@ -1,0 +1,49 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: saas_core
+    ports:
+      - "5432:5432"
+    volumes:
+      - saas_pg_data:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+
+  api-saas:
+    build: .
+    command: npm run start:api
+    env_file:
+      - .env
+    ports:
+      - "9061:9061"
+    depends_on:
+      - postgres
+      - redis
+      - rabbitmq
+
+  saas-worker:
+    build: .
+    command: npm run start:worker
+    env_file:
+      - .env
+    ports:
+      - "3100:3100"
+    depends_on:
+      - postgres
+      - redis
+      - rabbitmq
+
+volumes:
+  saas_pg_data:
