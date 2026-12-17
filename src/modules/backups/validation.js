@@ -2,7 +2,9 @@ const Joi = require('joi')
 
 const updateConfig = Joi.object({
   enabled: Joi.boolean(),
+  schedule_frequency: Joi.string().valid('daily', 'weekly', 'monthly'),
   schedule_day: Joi.number().integer().min(0).max(6),
+  schedule_day_of_month: Joi.number().integer().min(1).max(28),
   schedule_hour: Joi.number().integer().min(0).max(23),
   schedule_minute: Joi.number().integer().min(0).max(59),
   databases: Joi.array().items(Joi.string().trim().min(1).max(120)).max(50),

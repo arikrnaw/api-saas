@@ -35,12 +35,16 @@ const tick = async () => {
     const tz = cfg.timezone || 'Asia/Jakarta'
     const now = service.getTimeParts(new Date(), tz)
 
+    const freq = cfg.schedule_frequency || 'weekly'
     const targetDay = Number(cfg.schedule_day ?? 0)
+    const targetDayOfMonth = Number(cfg.schedule_day_of_month ?? 1)
     const targetHour = Number(cfg.schedule_hour ?? 2)
     const targetMinute = Number(cfg.schedule_minute ?? 0)
 
-    // Cocokkan hari & waktu (toleransi window 15 menit setelah jadwal kalau server baru restart)
-    if (now.dayOfWeek !== targetDay) return
+    // Cocokkan frekuensi (daily / weekly / monthly) & waktu (toleransi window 15 menit WIB)
+    if (freq === 'weekly' && now.dayOfWeek !== targetDay) return
+    if (freq === 'monthly' && now.day !== targetDayOfMonth) return
+
     const nowMinutes = now.hour * 60 + now.minute
     const targetMinutes = targetHour * 60 + targetMinute
     if (nowMinutes < targetMinutes || nowMinutes > targetMinutes + 15) return

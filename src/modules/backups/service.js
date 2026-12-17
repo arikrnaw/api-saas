@@ -77,9 +77,12 @@ const getTimeParts = (date = new Date(), timeZone = TZ_DEFAULT) => {
 
 const computeNextRunLabel = (row) => {
   if (!row?.enabled) return null
-  const dayName = DAY_NAMES_ID[row.schedule_day] || 'Minggu'
+  const freq = row.schedule_frequency || 'weekly'
   const hh = String(row.schedule_hour ?? 2).padStart(2, '0')
   const mm = String(row.schedule_minute ?? 0).padStart(2, '0')
+  if (freq === 'daily') return `Setiap hari, ${hh}:${mm} WIB`
+  if (freq === 'monthly') return `Setiap tanggal ${row.schedule_day_of_month ?? 1}, ${hh}:${mm} WIB`
+  const dayName = DAY_NAMES_ID[row.schedule_day] || 'Minggu'
   return `Setiap ${dayName}, ${hh}:${mm} WIB`
 }
 
@@ -168,7 +171,9 @@ const formatConfigResponse = async (row, req) => {
 
   return {
     enabled: Boolean(row.enabled),
+    schedule_frequency: row.schedule_frequency || 'weekly',
     schedule_day: Number(row.schedule_day ?? 0),
+    schedule_day_of_month: Number(row.schedule_day_of_month ?? 1),
     schedule_hour: Number(row.schedule_hour ?? 2),
     schedule_minute: Number(row.schedule_minute ?? 0),
     timezone: row.timezone || TZ_DEFAULT,
@@ -213,7 +218,11 @@ const updateConfig = async (body, ctx, req) => {
   const patch = { updated_at: db.fn.now() }
 
   if (body.enabled !== undefined) patch.enabled = Boolean(body.enabled)
+  if (body.schedule_frequency !== undefined) patch.schedule_frequency = body.schedule_frequency
   if (body.schedule_day !== undefined) patch.schedule_day = Number(body.schedule_day)
+  if (body.schedule_day_of_month !== undefined) {
+    patch.schedule_day_of_month = Number(body.schedule_day_of_month)
+  }
   if (body.schedule_hour !== undefined) patch.schedule_hour = Number(body.schedule_hour)
   if (body.schedule_minute !== undefined) patch.schedule_minute = Number(body.schedule_minute)
   if (body.retention_count !== undefined) patch.retention_count = Number(body.retention_count)
@@ -250,7 +259,9 @@ const updateConfig = async (body, ctx, req) => {
   if (ctx) {
     await audit.fromRequest(ctx, 'backup.config.update', { type: 'backup_config', id: updated.id }, {
       enabled: updated.enabled,
+      schedule_frequency: updated.schedule_frequency,
       schedule_day: updated.schedule_day,
+      schedule_day_of_month: updated.schedule_day_of_month,
       schedule_hour: updated.schedule_hour,
       databases: parseDatabasesField(updated.databases),
       retention_count: updated.retention_count,
