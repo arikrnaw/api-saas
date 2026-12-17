@@ -21,4 +21,4 @@ npm-debug.log*
 docker-compose.override.yml
 
 .backup/
-backups/
+/backups/
