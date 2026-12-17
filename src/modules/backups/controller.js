@@ -65,4 +65,9 @@ module.exports = wrapAll({
       ctxOf(req),
     ),
   ),
+
+  testWhatsapp: async (req, res) => ok(
+    res,
+    await service.testWhatsappNotification(ctxOf(req)),
+  ),
 })

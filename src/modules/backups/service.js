@@ -7,6 +7,7 @@ const config = require('../../config')
 const db = require('../../database')
 const { encrypt, decrypt } = require('../../lib/crypto')
 const gdrive = require('../../lib/gdrive')
+const waha = require('../../lib/waha')
 const audit = require('../../lib/audit')
 const logger = require('../../utils/logger')
 const { AppError } = require('../../utils/errors')
@@ -158,8 +159,96 @@ const listAvailableDatabases = async () => {
   }
 }
 
+const resolveWahaSettings = (row) => {
+  const baseUrl = String(row.wa_waha_url || config.waha.baseUrl || '').trim()
+  const apiKey = String(safeDecrypt(row.wa_waha_api_key_enc) || config.waha.apiKey || '').trim()
+  const session = String(row.wa_waha_session || config.waha.session || 'default').trim() || 'default'
+  const chatId = String(row.wa_target_chat_id || config.waha.defaultChatId || '').trim()
+  return {
+    baseUrl,
+    apiKey,
+    session,
+    chatId,
+    ready: Boolean(baseUrl && chatId),
+  }
+}
+
+const formatBytesShort = (bytes) => {
+  const n = Number(bytes || 0)
+  if (!n || n <= 0) return '0 B'
+  const units = ['B', 'KB', 'MB', 'GB']
+  let val = n
+  let idx = 0
+  while (val >= 1024 && idx < units.length - 1) {
+    val /= 1024
+    idx += 1
+  }
+  return `${val.toFixed(idx === 0 ? 0 : 1)} ${units[idx]}`
+}
+
+const notifyBackupResult = async ({
+  row, triggerType, results = [], prepError = null, folderUrl = null,
+}) => {
+  if (!row?.wa_notify_enabled) return
+  const wa = resolveWahaSettings(row)
+  if (!wa.ready) return
+
+  try {
+    const timeLabel = getTimeParts(new Date(), row.timezone || TZ_DEFAULT)
+    const freqMap = { daily: 'Harian', weekly: 'Mingguan', monthly: 'Bulanan' }
+    const triggerLabel = triggerType === 'scheduled'
+      ? `Otomatis (${freqMap[row.schedule_frequency] || 'Mingguan'})`
+      : 'Manual'
+
+    const lines = []
+    if (prepError) {
+      lines.push('❌ *Backup Database Gagal*')
+      lines.push(`🕒 ${timeLabel.isoDate} ${String(timeLabel.hour).padStart(2, '0')}:${String(timeLabel.minute).padStart(2, '0')} WIB`)
+      lines.push(`⚙️ Pemicu: ${triggerLabel}`)
+      lines.push('')
+      lines.push(`Alasan: ${String(prepError.message || prepError).slice(0, 300)}`)
+    } else {
+      const okCount = results.filter((r) => r.status === 'success').length
+      const failCount = results.filter((r) => r.status === 'failed').length
+      let header = '✅ *Backup Database Berhasil*'
+      if (failCount > 0 && okCount > 0) header = '⚠️ *Backup Database Sebagian Gagal*'
+      else if (failCount > 0 && okCount === 0) header = '❌ *Backup Database Gagal*'
+
+      lines.push(header)
+      lines.push(`🕒 ${timeLabel.isoDate} ${String(timeLabel.hour).padStart(2, '0')}:${String(timeLabel.minute).padStart(2, '0')} WIB`)
+      lines.push(`⚙️ Pemicu: ${triggerLabel}`)
+      lines.push('')
+      results.forEach((r) => {
+        if (r.status === 'success') {
+          const dur = r.duration_ms ? `${(r.duration_ms / 1000).toFixed(1)} dtk` : '-'
+          const pruned = r.pruned_count > 0 ? `, -${r.pruned_count} lama` : ''
+          lines.push(`✅ *${r.database_name}* — ${formatBytesShort(r.file_size_bytes)} (${dur}${pruned})`)
+        } else {
+          lines.push(`❌ *${r.database_name}* — ${String(r.error_message || 'Gagal').slice(0, 160)}`)
+        }
+      })
+      if (folderUrl) {
+        lines.push('')
+        lines.push(`📁 Google Drive: ${folderUrl}`)
+      }
+    }
+
+    await waha.sendText({
+      baseUrl: wa.baseUrl,
+      apiKey: wa.apiKey,
+      session: wa.session,
+      chatId: wa.chatId,
+      text: lines.join('\n'),
+    })
+    logger.info(`Backup WhatsApp notification sent to ${waha.normalizeChatId(wa.chatId)}`)
+  } catch (err) {
+    logger.warn(`Gagal kirim notif WA backup: ${err.message}`)
+  }
+}
+
 const formatConfigResponse = async (row, req) => {
   const { clientId, clientSecret, redirectUri } = resolveOAuthCredentials(row, req)
+  const wa = resolveWahaSettings(row)
   const availableDatabases = await listAvailableDatabases()
   const [statsRow] = await db('backup_runs')
     .select(
@@ -197,6 +286,15 @@ const formatConfigResponse = async (row, req) => {
       oauth_ready: Boolean(clientId && clientSecret),
       redirect_uri: row.gdrive_redirect_uri || '',
       suggested_redirect_uri: redirectUri || '',
+    },
+    whatsapp: {
+      enabled: Boolean(row.wa_notify_enabled),
+      waha_url: row.wa_waha_url || '',
+      effective_waha_url: wa.baseUrl,
+      has_api_key: Boolean(row.wa_waha_api_key_enc || config.waha.apiKey),
+      session: row.wa_waha_session || config.waha.session || 'default',
+      target_chat_id: row.wa_target_chat_id || '',
+      ready: wa.ready,
     },
     available_databases: availableDatabases,
     stats: {
@@ -249,6 +347,22 @@ const updateConfig = async (body, ctx, req) => {
   }
   if (body.gdrive_redirect_uri !== undefined) {
     patch.gdrive_redirect_uri = String(body.gdrive_redirect_uri || '').trim() || null
+  }
+  if (body.wa_notify_enabled !== undefined) {
+    patch.wa_notify_enabled = Boolean(body.wa_notify_enabled)
+  }
+  if (body.wa_waha_url !== undefined) {
+    patch.wa_waha_url = String(body.wa_waha_url || '').trim() || null
+  }
+  if (body.wa_waha_api_key !== undefined) {
+    const key = String(body.wa_waha_api_key || '').trim()
+    if (key) patch.wa_waha_api_key_enc = encrypt(key)
+  }
+  if (body.wa_waha_session !== undefined) {
+    patch.wa_waha_session = String(body.wa_waha_session || '').trim() || 'default'
+  }
+  if (body.wa_target_chat_id !== undefined) {
+    patch.wa_target_chat_id = String(body.wa_target_chat_id || '').trim() || null
   }
 
   const [updated] = await db('backup_configs')
@@ -515,6 +629,7 @@ const executeBackupBatch = async ({
         duration_ms: 0,
       })
     }
+    await notifyBackupResult({ row, triggerType, prepError: prepErr })
     throw prepErr
   }
 
@@ -610,6 +725,15 @@ const executeBackupBatch = async ({
   await db('backup_configs').where({ id: row.id }).update({
     last_run_at: db.fn.now(),
     updated_at: db.fn.now(),
+  })
+
+  const folderUrl = folder?.webViewLink
+    || (folder?.id ? `https://drive.google.com/drive/folders/${folder.id}` : null)
+  await notifyBackupResult({
+    row,
+    triggerType,
+    results,
+    folderUrl,
   })
 
   return results
@@ -743,6 +867,49 @@ const deleteRun = async (id, opts, ctx) => {
   return { id, deleted: true, deleted_from_drive: deletedFromDrive }
 }
 
+const testWhatsappNotification = async (ctx) => {
+  const row = await ensureConfigRow()
+  const wa = resolveWahaSettings(row)
+  if (!wa.baseUrl) {
+    throw new AppError('BAD_REQUEST', {
+      message: 'WAHA URL belum diisi (contoh: http://waha-money-tracking:3000).',
+    })
+  }
+  if (!wa.chatId) {
+    throw new AppError('BAD_REQUEST', {
+      message: 'Nomor WA atau ID Grup tujuan belum diisi.',
+    })
+  }
+
+  const timeLabel = getTimeParts(new Date(), row.timezone || TZ_DEFAULT)
+  const text = [
+    '✅ *Tes Notifikasi Backup Berhasil*',
+    `🕒 ${timeLabel.isoDate} ${String(timeLabel.hour).padStart(2, '0')}:${String(timeLabel.minute).padStart(2, '0')} WIB`,
+    '',
+    'Notifikasi WhatsApp dari *api-saas Backup & Drive* sudah terhubung dengan WAHA.',
+  ].join('\n')
+
+  await waha.sendText({
+    baseUrl: wa.baseUrl,
+    apiKey: wa.apiKey,
+    session: wa.session,
+    chatId: wa.chatId,
+    text,
+  })
+
+  if (ctx) {
+    await audit.fromRequest(ctx, 'backup.whatsapp.test', { type: 'backup_config', id: row.id }, {
+      chat_id: waha.normalizeChatId(wa.chatId),
+    })
+  }
+
+  return {
+    sent: true,
+    chat_id: waha.normalizeChatId(wa.chatId),
+    session: wa.session,
+  }
+}
+
 module.exports = {
   ensureConfigRow,
   getConfig,
@@ -753,6 +920,7 @@ module.exports = {
   triggerBackup,
   listRuns,
   deleteRun,
+  testWhatsappNotification,
   getTimeParts,
   parseDatabasesField,
 }

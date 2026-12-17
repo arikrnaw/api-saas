@@ -137,6 +137,13 @@ const config = {
     clientSecret: str('GOOGLE_DRIVE_CLIENT_SECRET', ''),
     redirectUri: str('GOOGLE_DRIVE_REDIRECT_URI', ''),
   },
+
+  waha: {
+    baseUrl: str('WAHA_BASE_URL', ''),
+    apiKey: str('WAHA_API_KEY', ''),
+    session: str('WAHA_SESSION', 'default'),
+    defaultChatId: str('WAHA_NOTIFY_CHAT_ID', ''),
+  },
 }
 
 const required = (value, name) => {

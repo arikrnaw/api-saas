@@ -17,6 +17,7 @@ router.patch('/config', canWrite, validate({ body: schema.updateConfig }), contr
 
 router.get('/google/auth-url', canWrite, controller.getGoogleAuthUrl)
 router.post('/google/disconnect', canWrite, controller.disconnectGoogle)
+router.post('/whatsapp/test', canWrite, controller.testWhatsapp)
 
 router.post('/run', canWrite, validate({ body: schema.triggerRun }), controller.triggerRun)
 router.get('/runs', validate({ query: schema.listRuns }), controller.listRuns)

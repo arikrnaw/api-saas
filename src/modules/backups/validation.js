@@ -15,6 +15,12 @@ const updateConfig = Joi.object({
   gdrive_client_secret: Joi.string().trim().max(500).allow('', null),
   gdrive_redirect_uri: Joi.string().trim().uri({ scheme: ['http', 'https'] }).max(500)
     .allow('', null),
+  wa_notify_enabled: Joi.boolean(),
+  wa_waha_url: Joi.string().trim().uri({ scheme: ['http', 'https'] }).max(500)
+    .allow('', null),
+  wa_waha_api_key: Joi.string().trim().max(500).allow('', null),
+  wa_waha_session: Joi.string().trim().max(64).allow('', null),
+  wa_target_chat_id: Joi.string().trim().max(120).allow('', null),
 }).min(1)
 
 const triggerRun = Joi.object({
