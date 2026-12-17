@@ -18,5 +18,6 @@ router.use('/clients', require('../modules/clients'))
 router.use('/subscriptions', require('../modules/subscriptions'))
 router.use('/provisioning-jobs', require('../modules/provisioning'))
 router.use('/migrations', require('../modules/migrations'))
+router.use('/backups', require('../modules/backups'))
 
 module.exports = router

@@ -131,6 +131,12 @@ const config = {
     pgDumpPath: str('PG_DUMP_PATH', 'pg_dump'),
     pgRestorePath: str('PG_RESTORE_PATH', 'pg_restore'),
   },
+
+  googleDrive: {
+    clientId: str('GOOGLE_DRIVE_CLIENT_ID', ''),
+    clientSecret: str('GOOGLE_DRIVE_CLIENT_SECRET', ''),
+    redirectUri: str('GOOGLE_DRIVE_REDIRECT_URI', ''),
+  },
 }
 
 const required = (value, name) => {
