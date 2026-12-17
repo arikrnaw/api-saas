@@ -82,8 +82,8 @@ const assertTopology = async (channel) => {
 const ping = async () => {
   const conn = await connect()
   const ch = await conn.createChannel()
-  await ch.checkExchange(exchange).catch(() => {}) // exchange mungkin belum dibuat worker
-  await ch.close()
+  ch.on('error', () => {})
+  await ch.close().catch(() => {})
   return true
 }
 
