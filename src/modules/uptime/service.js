@@ -9,8 +9,6 @@ const serviceApiClient = require('../../clients/service-api.client')
 const logger = require('../../utils/logger')
 const { AppError } = require('../../utils/errors')
 
-const ALERT_COOLDOWN_MS = 30 * 60 * 1000 // 30 menit anti-spam saat status masih bermasalah
-
 const safeDecrypt = (enc) => {
   if (!enc) return ''
   try {
@@ -369,15 +367,17 @@ const ensureDefaultMonitors = async () => {
   ]
 
   const services = await alive(db('services')).where({ status: 'active' }).orderBy('created_at', 'asc')
-  services.forEach((svc) => {
-    defaults.push({
-      name: `${svc.name} (API, WAHA & Storage)`,
-      target_type: 'service_internal',
-      service_id: svc.id,
-      target_url: svc.internal_url,
-      enabled: true,
+  services
+    .filter((svc) => svc.code !== 'starter' && !String(svc.internal_url || '').includes('localhost:9070'))
+    .forEach((svc) => {
+      defaults.push({
+        name: `${svc.name} (API, WAHA & Storage)`,
+        target_type: 'service_internal',
+        service_id: svc.id,
+        target_url: svc.internal_url,
+        enabled: true,
+      })
     })
-  })
 
   // Tambahkan monitor SSL domain dari CORS_ORIGINS jika pakai HTTPS
   const httpsDomains = [...new Set(
@@ -412,16 +412,13 @@ const checkMonitor = async (monitor) => {
   const now = new Date()
 
   let shouldAlert = false
-  const lastAlertMs = monitor.last_alerted_at ? new Date(monitor.last_alerted_at).getTime() : 0
-  const cooldownExpired = !lastAlertMs || (now.getTime() - lastAlertMs >= ALERT_COOLDOWN_MS)
 
   if (isProblem) {
     // Disk & SSL langsung alert; HTTP/Service alert setelah 2x gagal beruntun (anti false-positive restart sesaat)
+    // Hanya kirim alert saat status berubah (tidak spam berulang saat tetap DOWN -> DOWN)
     const minFailures = ['disk', 'ssl'].includes(monitor.target_type) ? 1 : 2
-    if (nextFailures >= minFailures) {
-      if (monitor.last_alert_status !== result.status || cooldownExpired) {
-        shouldAlert = true
-      }
+    if (nextFailures >= minFailures && monitor.last_alert_status !== result.status) {
+      shouldAlert = true
     }
   } else if (result.status === 'up' && ['down', 'degraded'].includes(monitor.last_alert_status)) {
     // Recovered!
