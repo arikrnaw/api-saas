@@ -20,11 +20,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Notify SaaS & WA (Build Started)
-        if: ${{ secrets.SAAS_DEPLOY_KEY != '' }}
         env:
           DEPLOY_KEY: ${{ secrets.SAAS_DEPLOY_KEY }}
           COMMIT_MSG: ${{ github.event.head_commit.message }}
         run: |
+          [ -n "$DEPLOY_KEY" ] || exit 0
           PAYLOAD=$(jq -n \
             --arg run_id "${{ github.run_id }}" \
             --arg service_code "$SERVICE_CODE" \
@@ -59,12 +59,13 @@ jobs:
             docker image prune -f
 
       - name: Notify SaaS & WA (Build Finished)
-        if: ${{ always() && secrets.SAAS_DEPLOY_KEY != '' }}
+        if: always()
         env:
           DEPLOY_KEY: ${{ secrets.SAAS_DEPLOY_KEY }}
           COMMIT_MSG: ${{ github.event.head_commit.message }}
           DEPLOY_OUTCOME: ${{ steps.ssh_deploy.outcome }}
         run: |
+          [ -n "$DEPLOY_KEY" ] || exit 0
           sleep 3
           STATUS="failed"
           if [ "$DEPLOY_OUTCOME" = "success" ]; then
