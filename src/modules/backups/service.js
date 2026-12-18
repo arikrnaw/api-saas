@@ -169,7 +169,7 @@ const resolveWahaSettings = (row) => {
     apiKey,
     session,
     chatId,
-    ready: Boolean(baseUrl && chatId),
+    ready: Boolean((baseUrl || waha.isAiHubWaEnabled()) && chatId),
   }
 }
 
@@ -870,9 +870,9 @@ const deleteRun = async (id, opts, ctx) => {
 const testWhatsappNotification = async (ctx) => {
   const row = await ensureConfigRow()
   const wa = resolveWahaSettings(row)
-  if (!wa.baseUrl) {
+  if (!wa.baseUrl && !waha.isAiHubWaEnabled()) {
     throw new AppError('BAD_REQUEST', {
-      message: 'WAHA URL belum diisi (contoh: http://waha-money-tracking:3000).',
+      message: 'WAHA URL belum diisi (atau isi AI_HUB_APP_KEY di .env api-saas).',
     })
   }
   if (!wa.chatId) {

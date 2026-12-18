@@ -42,7 +42,7 @@ const resolveWaha = async () => {
     apiKey,
     session,
     chatId,
-    ready: Boolean(baseUrl && chatId),
+    ready: Boolean((baseUrl || waha.isAiHubWaEnabled()) && chatId),
   }
 }
 

@@ -21,5 +21,6 @@ router.use('/migrations', require('../modules/migrations'))
 router.use('/backups', require('../modules/backups'))
 router.use('/deployments', require('../modules/deployments'))
 router.use('/uptime', require('../modules/uptime'))
+router.use('/ai-hub', require('../modules/ai-hub'))
 
 module.exports = router

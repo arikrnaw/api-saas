@@ -145,6 +145,13 @@ const config = {
     session: str('WAHA_SESSION', 'default'),
     defaultChatId: str('WAHA_NOTIFY_CHAT_ID', ''),
   },
+
+  aiHub: {
+    url: str('AI_HUB_URL', '').replace(/\/+$/, ''),
+    adminKey: str('AI_HUB_ADMIN_KEY', ''),
+    appKey: str('AI_HUB_APP_KEY', ''),
+    wahaInstance: str('AI_HUB_WAHA_INSTANCE', ''),
+  },
 }
 
 const required = (value, name) => {
