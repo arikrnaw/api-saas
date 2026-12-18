@@ -9,11 +9,41 @@ concurrency:
   group: deploy-api-saas
   cancel-in-progress: false
 
+env:
+  SAAS_WEBHOOK_URL: https://saas.chilo-money-tracking.my.id/api/v1/deployments/webhook
+  SERVICE_CODE: saas
+  REPO_NAME: api-saas
+  COMPONENT_NAME: api
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
+      - name: Notify SaaS & WA (Build Started)
+        if: ${{ secrets.SAAS_DEPLOY_KEY != '' }}
+        env:
+          DEPLOY_KEY: ${{ secrets.SAAS_DEPLOY_KEY }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+        run: |
+          PAYLOAD=$(jq -n \
+            --arg run_id "${{ github.run_id }}" \
+            --arg service_code "$SERVICE_CODE" \
+            --arg repo "$REPO_NAME" \
+            --arg component "$COMPONENT_NAME" \
+            --arg status "building" \
+            --arg branch "${{ github.ref_name }}" \
+            --arg commit_sha "${{ github.sha }}" \
+            --arg commit_message "$COMMIT_MSG" \
+            --arg actor "${{ github.actor }}" \
+            --arg run_url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            '{run_id:$run_id,service_code:$service_code,repo:$repo,component:$component,status:$status,branch:$branch,commit_sha:$commit_sha,commit_message:$commit_message,actor:$actor,run_url:$run_url}')
+          curl -fsS --max-time 10 -X POST "$SAAS_WEBHOOK_URL" \
+            -H "Content-Type: application/json" \
+            -H "X-Deploy-Key: $DEPLOY_KEY" \
+            -d "$PAYLOAD" || true
+
       - name: SSH & Deploy api-saas
+        id: ssh_deploy
         uses: appleboy/ssh-action@v1.2.0
         with:
           host: ${{ secrets.VPS_HOST }}
@@ -27,3 +57,32 @@ jobs:
             docker compose up -d --build
             docker compose exec -T api-saas npm run migrate
             docker image prune -f
+
+      - name: Notify SaaS & WA (Build Finished)
+        if: ${{ always() && secrets.SAAS_DEPLOY_KEY != '' }}
+        env:
+          DEPLOY_KEY: ${{ secrets.SAAS_DEPLOY_KEY }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+          DEPLOY_OUTCOME: ${{ steps.ssh_deploy.outcome }}
+        run: |
+          sleep 3
+          STATUS="failed"
+          if [ "$DEPLOY_OUTCOME" = "success" ]; then
+            STATUS="success"
+          fi
+          PAYLOAD=$(jq -n \
+            --arg run_id "${{ github.run_id }}" \
+            --arg service_code "$SERVICE_CODE" \
+            --arg repo "$REPO_NAME" \
+            --arg component "$COMPONENT_NAME" \
+            --arg status "$STATUS" \
+            --arg branch "${{ github.ref_name }}" \
+            --arg commit_sha "${{ github.sha }}" \
+            --arg commit_message "$COMMIT_MSG" \
+            --arg actor "${{ github.actor }}" \
+            --arg run_url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            '{run_id:$run_id,service_code:$service_code,repo:$repo,component:$component,status:$status,branch:$branch,commit_sha:$commit_sha,commit_message:$commit_message,actor:$actor,run_url:$run_url}')
+          curl -fsS --max-time 10 -X POST "$SAAS_WEBHOOK_URL" \
+            -H "Content-Type: application/json" \
+            -H "X-Deploy-Key: $DEPLOY_KEY" \
+            -d "$PAYLOAD" || true

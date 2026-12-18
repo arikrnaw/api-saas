@@ -19,5 +19,6 @@ router.use('/subscriptions', require('../modules/subscriptions'))
 router.use('/provisioning-jobs', require('../modules/provisioning'))
 router.use('/migrations', require('../modules/migrations'))
 router.use('/backups', require('../modules/backups'))
+router.use('/deployments', require('../modules/deployments'))
 
 module.exports = router

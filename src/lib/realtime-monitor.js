@@ -177,6 +177,11 @@ const init = (httpServer) => {
   return io
 }
 
+const broadcastDeployment = (record) => {
+  if (!monitorNsp || !record) return
+  monitorNsp.emit('deployment:update', record)
+}
+
 const close = async () => {
   upstreamBridges.forEach((b) => b.socket.disconnect())
   upstreamBridges.clear()
@@ -189,4 +194,4 @@ const close = async () => {
   }
 }
 
-module.exports = { init, close }
+module.exports = { init, close, broadcastDeployment }

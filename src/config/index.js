@@ -98,6 +98,7 @@ const config = {
   internal: {
     apiKey: str('INTERNAL_API_KEY'),
     provisioningKey: str('INTERNAL_PROVISIONING_KEY'),
+    deployWebhookSecret: str('DEPLOY_WEBHOOK_SECRET', ''),
   },
 
   tenantDb: {
